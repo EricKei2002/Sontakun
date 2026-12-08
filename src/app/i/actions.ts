@@ -2,6 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js"; // Direct client for Admin
 import { redirect } from "next/navigation";
+import { INTERNAL_SIGNATURE_HEADER, signInternalBody } from "@/lib/internal-auth";
 
 export async function submitAvailability(token: string, formData: FormData) {
    const rawText = formData.get("availability") as string;
@@ -77,10 +78,14 @@ export async function submitAvailability(token: string, formData: FormData) {
    const host = headersList.get("host");
    const protocol = process.env.NODE_ENV === 'development' ? 'http' : 'https';
    
+   const triggerBody = JSON.stringify({ availabilityId: availability.id });
    fetch(`${protocol}://${host}/api/process-availability`, {
        method: 'POST',
-       headers: { 'Content-Type': 'application/json' },
-       body: JSON.stringify({ availabilityId: availability.id })
+       headers: {
+           'Content-Type': 'application/json',
+           [INTERNAL_SIGNATURE_HEADER]: signInternalBody(triggerBody),
+       },
+       body: triggerBody
    }).catch(err => console.error("Background trigger failed", err));
 
    redirect(`/i/${token}/thank-you`);

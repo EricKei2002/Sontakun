@@ -2,15 +2,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { geminiExtractConstraints } from "@/lib/gemini";
+import { INTERNAL_SIGNATURE_HEADER, verifyInternalSignature } from "@/lib/internal-auth";
 
 export const maxDuration = 60; // Vercel Free limitation usually 10s, Pro 60s. Node runtime helps.
 
 export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const { availabilityId } = body;
+  // 内部呼び出し（候補者回答の送信アクション）以外は拒否
+  const rawBody = await req.text();
+  if (!verifyInternalSignature(rawBody, req.headers.get(INTERNAL_SIGNATURE_HEADER))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-    if (!availabilityId) {
+  let availabilityId: unknown;
+  try {
+    availabilityId = (JSON.parse(rawBody) as { availabilityId?: unknown } | null)?.availabilityId;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  try {
+    if (typeof availabilityId !== "string" || !availabilityId) {
       return NextResponse.json({ error: "Missing availabilityId" }, { status: 400 });
     }
 
